@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e3b2a">
+<title>Poker Banque</title>
+<style>
+  :root { --felt:#0e3b2a; --felt2:#0a2a1e; --card:#145238; --gold:#f5c542; --txt:#f4f4f0; --mut:#ffffff99; --bad:#e0524d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { background:#0a2a1e; }
+  html, body { margin:0; min-height:100%; }
+  body { font-family:system-ui,-apple-system,Roboto,sans-serif; color:var(--txt); padding:14px 14px 40px;
+         background:radial-gradient(1200px 700px at 50% -10%,#1b6b49,var(--felt) 55%,var(--felt2)) fixed; }
+  h1 { margin:0 0 4px; font-size:22px; } h1 span { color:var(--gold); }
+  .card { background:#ffffff12; border:1px solid #ffffff1f; border-radius:18px; padding:14px; margin-top:12px; }
+  .pot { text-align:center; font-size:48px; font-weight:800; color:var(--gold); line-height:1; }
+  .potl { text-align:center; color:var(--mut); font-size:12px; letter-spacing:2px; text-transform:uppercase; }
+  .chips { text-align:center; font-size:20px; margin-top:10px; font-weight:700; }
+  .debt { text-align:center; color:#ffd2a1; font-size:14px; margin-top:4px; }
+  input { font:inherit; font-size:20px; padding:14px; border-radius:12px; border:0; width:100%; background:#fff; color:#111; }
+  button { font:inherit; font-size:17px; font-weight:700; border:0; border-radius:14px; padding:15px 8px; color:#222;
+           background:var(--gold); touch-action:manipulation; min-height:54px; }
+  button:active:not(:disabled) { transform:scale(.97); }
+  button:disabled { opacity:.35; }
+  button.alt { background:#ffffff26; color:var(--txt); }
+  button.fold { background:var(--bad); color:#fff; }
+  button.q { min-height:44px; font-size:15px; padding:8px; }
+  .row { display:flex; gap:8px; margin-top:10px; } .row > * { flex:1; }
+  .banner { border-radius:14px; padding:12px 14px; font-size:16px; line-height:1.35; text-align:center; background:#ffffff1a; }
+  .banner.warn { background:#f5c54226; border:1px solid var(--gold); }
+  .banner.out { background:#e0524d33; }
+  .help { font-size:13px; color:var(--mut); margin-top:8px; text-align:center; }
+  #err { color:#ffb3b0; text-align:center; min-height:20px; margin-top:8px; font-size:14px; }
+  .p { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid #ffffff1f; }
+  .p:last-child { border:0; } .p.me { color:var(--gold); font-weight:700; } .p.folded { opacity:.45; }
+  .p small { color:var(--mut); }
+  .log { font-size:13px; color:var(--mut); line-height:1.6; max-height:140px; overflow:auto; }
+  #off { position:fixed; top:0; left:0; right:0; background:var(--bad); text-align:center; font-size:13px; padding:4px; display:none; }
+  @media (orientation:landscape) and (min-width:700px) { .layout { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; align-items:start; } }
+</style>
+</head>
+<body>
+<div id="off">Connexion perdue… reconnexion</div>
+<h1><span>♠</span> Poker Banque</h1>
+
+<div id="join" class="card" hidden>
+  <input id="name" placeholder="Ton prénom" maxlength="20" autocomplete="off">
+  <div class="row"><button onclick="join()">S'asseoir à la table</button></div>
+</div>
+
+<div id="game" hidden>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <div class="potl">Pot</div><div class="pot" id="pot">0</div>
+        <div class="chips" id="mine"></div>
+        <div class="debt" id="debt"></div>
+      </div>
+      <div class="card"><div class="banner" id="banner"></div></div>
+    </div>
+    <div>
+      <div class="card">
+        <input id="amount" type="number" inputmode="numeric" placeholder="Montant à ajouter au pot">
+        <div class="help" id="amountHelp"></div>
+        <div class="row">
+          <button class="q alt" data-q="0.5">½ pot</button>
+          <button class="q alt" data-q="1">Pot</button>
+          <button class="q alt" data-q="allin">Tapis</button>
+        </div>
+        <div class="row">
+          <button id="betBtn" data-act="bet">Miser</button>
+          <button id="callBtn" data-act="call">Check</button>
+          <button id="foldBtn" class="fold" data-act="fold">Se coucher</button>
+        </div>
+        <div id="err"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card" id="players"></div>
+  <div class="card log" id="log"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me = null, state = null, busy = false, lastKey = '', prevDiff = 0, foldArmed = 0, triedRejoin = false;
+try { me = localStorage.getItem('pokerId'); } catch (e) {}
+const savedName = () => { try { return localStorage.getItem('pokerName') || ''; } catch (e) { return ''; } };
+
+async function api(path, params) {
+  const q = new URLSearchParams(params || {}).toString();
+  const r = await fetch('/api/' + path + (q ? '?' + q : ''), { cache: 'no-store' });
+  return r.json();
+}
+async function join(nameArg) {
+  const name = (nameArg || $('name').value).trim(); if (!name) return;
+  try {
+    const r = await api('join', { name });
+    me = r.id;
+    try { localStorage.setItem('pokerId', me); localStorage.setItem('pokerName', name); } catch (e) {}
+    refresh(true);
+  } catch (e) { $('off').style.display = 'block'; }
+}
+$('name').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+
+const mine = () => state && state.players.find(p => p.id === me);
+const diffOf = m => state ? Math.max(0, state.toCall - m.bet) : 0;
+
+function setBusy(b) { busy = b; document.querySelectorAll('#game button').forEach(x => x.dataset.busy = b ? '1' : ''); applyEnabled(); }
+function applyEnabled() {
+  const m = mine(); if (!m || !state) return;
+  const out = m.folded || busy;
+  ['betBtn', 'callBtn', 'foldBtn'].forEach(id => $(id).disabled = out);
+  document.querySelectorAll('.q').forEach(b => b.disabled = m.folded);
+  $('amount').disabled = m.folded;
+}
+async function send(path, extra) {
+  if (busy) return;
+  setBusy(true);
+  try {
+    const r = await api(path, Object.assign({ id: me }, extra || {}));
+    $('err').textContent = r.ok ? '' : (r.error || 'Erreur');
+    if (r.ok && path === 'bet') $('amount').value = '';
+    if (!r.ok && navigator.vibrate) navigator.vibrate(60);
+  } catch (e) { $('err').textContent = 'Connexion perdue, réessaie'; }
+  setBusy(false);
+  refresh(true);
+}
+
+// un seul écouteur pour tous les boutons du jeu (le DOM n'est jamais reconstruit sous le doigt)
+$('game').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const m = mine(); if (!m) return;
+  if (b.dataset.q) {
+    const pot = state.pot, diff = diffOf(m);
+    if (b.dataset.q === 'allin') $('amount').value = m.chips;
+    else $('amount').value = Math.min(m.chips, Math.max(1, diff, Math.round(pot * parseFloat(b.dataset.q))));
+    return;
+  }
+  switch (b.dataset.act) {
+    case 'bet': {
+      const n = parseInt($('amount').value, 10), diff = diffOf(m);
+      if (!(n > 0)) { $('err').textContent = 'Entre un montant'; return; }
+      if (n > m.chips) { $('err').textContent = 'Pas assez de jetons (tu as ' + m.chips + ')'; return; }
+      if (n < diff && n < m.chips) { $('err').textContent = 'Il faut au moins ' + diff + ' pour suivre (ou tapis)'; return; }
+      send('bet', { amount: n }); break;
+    }
+    case 'call': send('call'); break;
+    case 'fold':
+      if (Date.now() < foldArmed) { foldArmed = 0; send('fold'); }
+      else { foldArmed = Date.now() + 2500; b.textContent = 'Sûr ? Appuie encore'; setTimeout(() => { if (Date.now() >= foldArmed) b.textContent = 'Se coucher'; }, 2600); }
+      break;
+  }
+});
+
+function render() {
+  const m = mine();
+  $('join').hidden = !!m; $('game').hidden = !m;
+  if (!m) return;
+  const diff = diffOf(m), pay = Math.min(diff, m.chips);
+  $('pot').textContent = state.pot;
+  $('mine').textContent = 'Tes jetons : ' + m.chips + (m.bet ? '  ·  misé ce tour : ' + m.bet : '');
+  $('debt').textContent = m.debt > 0 ? 'Tu dois ' + m.debt + ' à la banque' : '';
+  $('callBtn').textContent = diff > 0 ? 'Suivre ' + pay : 'Check';
+  $('betBtn').textContent = state.toCall > 0 ? 'Relancer' : 'Miser';
+  $('amountHelp').textContent = diff > 0 ? 'Pour suivre : ' + pay + '. Pour relancer, mets plus.' : 'Personne n\'a misé : tu peux checker ou miser.';
+  const b = $('banner');
+  if (m.folded) { b.className = 'banner out'; b.textContent = 'Tu es couché. Attends la fin de la main.'; }
+  else if (m.chips === 0 && diff === 0) { b.className = 'banner'; b.textContent = m.bet > 0 ? 'Tapis ! Plus qu\'à attendre le résultat.' : 'Plus de jetons : demande à l\'hôte de te prêter.'; }
+  else if (diff > 0) {
+    b.className = 'banner warn';
+    b.innerHTML = '⚠ <b>' + esc(state.raiser || 'Un joueur') + '</b> a misé <b>' + state.toCall + '</b>.<br>Paie <b>' + pay + '</b> pour suivre, relance, ou couche-toi.';
+    if (prevDiff === 0 && navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  } else { b.className = 'banner'; b.textContent = 'Tout le monde est à jour.'; }
+  prevDiff = diff;
+  $('players').innerHTML = state.players.map(p =>
+    '<div class="p ' + (p.id === me ? 'me ' : '') + (p.folded ? 'folded' : '') + '"><span>' + esc(p.name) +
+    (p.folded ? ' <small>couché</small>' : '') + (p.debt > 0 ? ' <small>dette ' + p.debt + '</small>' : '') + '</span><span>' +
+    p.chips + (p.bet ? ' <small>· mise ' + p.bet + '</small>' : '') + '</span></div>').join('');
+  $('log').innerHTML = state.log.map(esc).join('<br>');
+  applyEnabled();
+}
+
+async function refresh(force) {
+  let s;
+  try { s = await api('state'); $('off').style.display = 'none'; }
+  catch (e) { $('off').style.display = 'block'; return; }
+  const key = s.sid + ':' + s.version;
+  if (!force && key === lastKey) return;   // on ne touche pas l'écran s'il n'y a rien de nouveau
+  lastKey = key; state = s;
+  if (!mine() && !triedRejoin && savedName()) { triedRejoin = true; join(savedName()); return; }
+  render();
+}
+refresh(true); setInterval(refresh, 1000);
+</script>
+</body>
+</html>

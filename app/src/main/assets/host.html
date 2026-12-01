@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e3b2a">
+<title>Poker Banque – Hôte</title>
+<style>
+  :root { --felt:#0e3b2a; --felt2:#0a2a1e; --card:#145238; --card2:#1a6445; --gold:#f5c542; --txt:#f4f4f0;
+          --mut:#ffffff99; --bad:#e0524d; --ok:#4cc38a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { background:#0a2a1e; }
+  html, body { margin:0; min-height:100%; }
+  body { font-family:system-ui,-apple-system,Roboto,sans-serif; color:var(--txt);
+         background:radial-gradient(1200px 700px at 50% -10%,#1b6b49,var(--felt) 55%,var(--felt2)) fixed;
+         padding:14px 14px 40px; }
+  h1 { margin:0; font-size:22px; letter-spacing:.3px; } h1 span { color:var(--gold); }
+  .sub { color:var(--mut); font-size:13px; margin-top:2px; }
+  .card { background:#ffffff12; border:1px solid #ffffff1f; border-radius:18px; padding:14px; margin-top:12px;
+          backdrop-filter:blur(6px); }
+  .head { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  button { font:inherit; border:0; border-radius:12px; padding:11px 14px; font-weight:600; color:var(--txt);
+           background:#ffffff1f; touch-action:manipulation; }
+  button:active { transform:scale(.97); }
+  button.gold { background:var(--gold); color:#222; }
+  button.bad { background:#e0524d33; color:#ffb3b0; }
+  button.sm { padding:8px 10px; font-size:14px; }
+
+  .links { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+  .link { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; background:#00000033;
+          border-radius:12px; padding:8px 8px 8px 12px; }
+  .link code { font-size:15px; color:var(--gold); white-space:nowrap; }
+  .hint { font-size:13px; color:var(--mut); margin-top:10px; line-height:1.4; }
+
+  .potwrap { text-align:center; padding:6px 0 2px; }
+  .pot { font-size:54px; font-weight:800; color:var(--gold); line-height:1; text-shadow:0 4px 20px #0008; }
+  .potl { color:var(--mut); font-size:13px; letter-spacing:2px; text-transform:uppercase; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; justify-content:center; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:12px; margin-top:12px; }
+  .pl { background:linear-gradient(160deg,var(--card2),var(--card)); border-radius:18px; padding:14px;
+        border:1px solid #ffffff1a; }
+  .pl.folded { opacity:.55; }
+  .top { display:flex; align-items:center; gap:12px; }
+  .av { width:44px; height:44px; border-radius:50%; background:var(--gold); color:#222; display:grid;
+        place-items:center; font-weight:800; font-size:20px; flex:none; }
+  .nm { flex:1; min-width:0; font-weight:700; font-size:18px; }
+  .nm .b { display:flex; flex-wrap:wrap; gap:4px; margin-top:3px; }
+  .badge { font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; background:#ffffff26; }
+  .badge.f { background:#e0524d44; color:#ffb3b0; } .badge.t { background:var(--gold); color:#222; }
+  .badge.d { background:#ff9f4344; color:#ffd2a1; }
+  .ch { text-align:right; font-size:26px; font-weight:800; color:var(--gold); line-height:1; }
+  .ch small { display:block; font-size:11px; color:var(--mut); font-weight:600; margin-top:2px; }
+  .meta { color:var(--mut); font-size:13px; margin:10px 0 8px; }
+  .acts { display:flex; flex-wrap:wrap; gap:6px; }
+
+  .log { font-size:13px; color:var(--mut); line-height:1.6; max-height:150px; overflow:auto; }
+  .empty { text-align:center; color:var(--mut); padding:26px 10px; }
+  .set { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  input { font:inherit; font-size:18px; padding:12px; border-radius:12px; border:0; width:100%; background:#fff; color:#111; }
+
+  .ov { position:fixed; inset:0; background:#000a; display:none; align-items:center; justify-content:center; padding:18px; z-index:9; }
+  .ov.on { display:flex; }
+  .box { background:var(--felt); border:1px solid #ffffff33; border-radius:20px; padding:18px; width:100%; max-width:380px; }
+  .box h3 { margin:0 0 12px; font-size:18px; }
+  .quick { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; }
+  .row { display:flex; gap:8px; margin-top:8px; } .row > * { flex:1; }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#000d; padding:10px 16px;
+           border-radius:99px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:10; }
+  #toast.on { opacity:1; }
+  @media (orientation:landscape) and (min-width:700px) { .top2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; } }
+</style>
+</head>
+<body>
+<div class="head">
+  <div><h1><span>♠</span> Table de poker</h1><div class="sub">Tu es la banque</div></div>
+  <button class="sm" onclick="openSettings()">⚙ Réglages</button>
+</div>
+
+<div class="top2">
+  <div class="card">
+    <b>Liens pour les joueurs</b>
+    <div class="links" id="links"></div>
+    <div class="hint">Pas de Wi-Fi ? Active le <b>partage de connexion</b> de ce téléphone : les autres s'y connectent, ça marche sans internet.</div>
+  </div>
+  <div class="card">
+    <div class="potwrap"><div class="potl">Pot</div><div class="pot" id="pot">0</div></div>
+    <div class="bar">
+      <button class="gold" onclick="adm('nextround')">Nouveau tour de mises</button>
+      <button onclick="split()">Égalité</button>
+    </div>
+  </div>
+</div>
+
+<div class="grid" id="players"></div>
+<div class="card"><b>Historique</b><div class="log" id="log"></div></div>
+
+<div class="ov" id="ov"><div class="box" id="box"></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let state = null, info = null, lastKey = '';
+
+async function api(path, params) {
+  const q = new URLSearchParams(params || {}).toString();
+  const r = await fetch(path + (q ? '?' + q : ''), { cache: 'no-store' });
+  return r.json();
+}
+async function adm(cmd, params) {
+  try {
+    const r = await api('/admin/' + cmd, params);
+    if (r.ok === false && r.error) toast(r.error);
+  } catch (e) { toast('Erreur de connexion'); }
+  refresh(true);
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
+
+// ---------- fenêtres ----------
+function modal(html) { $('box').innerHTML = html; $('ov').classList.add('on'); }
+function closeModal() { $('ov').classList.remove('on'); }
+$('ov').addEventListener('click', e => { if (e.target.id === 'ov') closeModal(); });
+
+function askAmount(title, cb) {
+  const sc = (state && state.startChips) || 1000;
+  const q = [Math.round(sc / 10), Math.round(sc / 2), sc].filter(v => v > 0);
+  modal('<h3>' + esc(title) + '</h3><input id="amt" type="number" inputmode="numeric" placeholder="Montant">' +
+    '<div class="quick">' + q.map(v => '<button class="sm" data-q="' + v + '">' + v + '</button>').join('') + '</div>' +
+    '<div class="row"><button onclick="closeModal()">Annuler</button><button class="gold" id="okb">OK</button></div>');
+  const inp = $('amt'); setTimeout(() => inp.focus(), 50);
+  $('box').querySelectorAll('[data-q]').forEach(b => b.onclick = () => inp.value = b.dataset.q);
+  $('okb').onclick = () => { const v = parseInt(inp.value, 10); if (v > 0) { closeModal(); cb(v); } else toast('Entre un montant'); };
+}
+function askConfirm(title, cb) {
+  modal('<h3>' + esc(title) + '</h3><div class="row"><button onclick="closeModal()">Annuler</button><button class="gold" id="okb">Oui</button></div>');
+  $('okb').onclick = () => { closeModal(); cb(); };
+}
+function openSettings() {
+  modal('<h3>Réglages</h3><div class="sub" style="margin-bottom:6px">Jetons de départ de chaque joueur</div>' +
+    '<input id="sc" type="number" inputmode="numeric" value="' + ((state && state.startChips) || 1000) + '">' +
+    '<div class="row"><button onclick="closeModal()">Fermer</button><button class="bad" id="ng">Nouvelle partie</button></div>' +
+    '<div class="hint">« Nouvelle partie » remet les jetons de départ, vide le pot et efface les dettes.</div>');
+  $('ng').onclick = () => { const v = parseInt($('sc').value, 10) || 1000; closeModal(); askConfirm('Tout remettre à zéro ?', () => adm('reset', { chips: v })); };
+}
+
+// ---------- actions ----------
+function split() {
+  if (!state) return;
+  const ids = state.players.filter(p => !p.folded).map(p => p.id);
+  if (!ids.length) return toast('Personne en jeu');
+  askConfirm('Partager le pot entre ' + ids.length + ' joueur(s) ?', () => adm('award', { ids: ids.join(',') }));
+}
+$('players').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const id = b.dataset.id, p = state.players.find(x => x.id === id); if (!p) return;
+  switch (b.dataset.a) {
+    case 'win':  askConfirm(p.name + ' gagne le pot (' + state.pot + ') ?', () => adm('award', { ids: id })); break;
+    case 'plus': askAmount('Ajouter des jetons à ' + p.name, v => adm('adjust', { id, delta: v })); break;
+    case 'minus': askAmount('Retirer des jetons à ' + p.name, v => adm('adjust', { id, delta: -v })); break;
+    case 'lend': askAmount('Endetter ' + p.name + ' (prêt de la banque)', v => adm('lend', { id, amount: v })); break;
+    case 'kick': askConfirm('Exclure ' + p.name + ' ?', () => adm('remove', { id })); break;
+  }
+});
+$('links').addEventListener('click', e => {
+  const b = e.target.closest('button[data-u]'); if (!b) return;
+  if (!window.Android) return toast(b.dataset.u);
+  b.dataset.m === 'share' ? Android.share(b.dataset.u) : Android.copy(b.dataset.u);
+});
+
+// ---------- affichage ----------
+function renderLinks() {
+  const el = $('links');
+  if (!info || !info.addresses.length) {
+    el.innerHTML = '<div class="hint" style="margin:0">Aucun réseau détecté. Connecte-toi à un Wi-Fi ou active le partage de connexion.</div>';
+    return;
+  }
+  el.innerHTML = info.addresses.map(a => {
+    const u = 'http://' + a + ':' + info.port;
+    return '<div class="link"><code>' + esc(u) + '</code><span><button class="sm" data-m="copy" data-u="' + esc(u) + '">Copier</button> ' +
+      '<button class="sm gold" data-m="share" data-u="' + esc(u) + '">Partager</button></span></div>';
+  }).join('');
+}
+function render() {
+  $('pot').textContent = state.pot;
+  $('log').innerHTML = state.log.map(esc).join('<br>');
+  const el = $('players');
+  if (!state.players.length) { el.innerHTML = '<div class="card empty" style="grid-column:1/-1">En attente de joueurs…<br>Donne-leur un des liens ci-dessus.</div>'; return; }
+  el.innerHTML = state.players.map(p => {
+    const badges = (p.folded ? '<span class="badge f">couché</span>' : '') +
+      (!p.folded && p.chips === 0 && p.bet > 0 ? '<span class="badge t">tapis</span>' : '') +
+      (p.debt > 0 ? '<span class="badge d">dette ' + p.debt + '</span>' : '');
+    return '<div class="pl' + (p.folded ? ' folded' : '') + '"><div class="top"><div class="av">' + esc(p.name.charAt(0).toUpperCase()) + '</div>' +
+      '<div class="nm">' + esc(p.name) + '<div class="b">' + badges + '</div></div>' +
+      '<div class="ch">' + p.chips + '<small>jetons</small></div></div>' +
+      '<div class="meta">Mise ce tour : ' + p.bet + '</div><div class="acts">' +
+      '<button class="sm gold" data-a="win" data-id="' + p.id + '">🏆 Gagnant</button>' +
+      '<button class="sm" data-a="plus" data-id="' + p.id + '">＋ Jetons</button>' +
+      '<button class="sm" data-a="minus" data-id="' + p.id + '">− Jetons</button>' +
+      (p.chips === 0 ? '<button class="sm gold" data-a="lend" data-id="' + p.id + '">💸 Endetter</button>' : '') +
+      '<button class="sm bad" data-a="kick" data-id="' + p.id + '">Exclure</button></div></div>';
+  }).join('');
+}
+async function refresh(force) {
+  try {
+    const s = await api('/api/state');
+    const key = s.sid + ':' + s.version;
+    if (force || key !== lastKey) { lastKey = key; state = s; render(); }
+  } catch (e) {}
+}
+async function refreshInfo() {
+  try {
+    const i = await api('/admin/info');
+    const k = JSON.stringify(i.addresses);
+    if (!info || JSON.stringify(info.addresses) !== k) { info = i; renderLinks(); } else info = i;
+  } catch (e) {}
+}
+refresh(true); refreshInfo();
+setInterval(refresh, 1000); setInterval(refreshInfo, 5000);
+</script>
+</body>
+</html>
